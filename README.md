@@ -35,6 +35,7 @@
 - [Entity Relationship Diagram (ERD)](#entity-relationship-diagram-erd)
 - [Tutorial Instalasi & Cara Mengaktifkan](#tutorial-instalasi--cara-mengaktifkan)
 - [Daftar Route & Endpoint](#daftar-route--endpoint)
+- [Keamanan Sistem (Security)](#keamanan-sistem-security)
 - [Automated Tests](#automated-tests)
 
 ---
@@ -390,6 +391,41 @@ Atau jalankan secara manual di dua terminal terpisah:
 | **Mock Receiver** | `POST /api/mock-webhook-receiver` | Endpoint receiver lokal bawaan untuk demo |
 | **Internal Engine** | `GET /api/internal/projects/{slug}`, `POST /api/internal/ingest/{slug}` | Komunikasi internal Python FastAPI -> Laravel |
 | **Admin Portal** | `GET/POST /admin/login`, `GET /admin/dashboard`, `PATCH /admin/permissions`, `PATCH /admin/users/{user}/approve`, `DELETE /admin/users/{user}/reject` | Manajemen user & saklar hak akses role |
+
+---
+
+## Keamanan Sistem (Security)
+
+HookChronicle menerapkan lapisan keamanan berlapis di sisi **Laravel** maupun **Python FastAPI Engine**:
+
+1. **HTTP Security Headers ([`SecurityHeaders.php`](app/Http/Middleware/SecurityHeaders.php))**
+   - `X-Content-Type-Options: nosniff` (mencegah *MIME-sniffing*)
+   - `X-Frame-Options: SAMEORIGIN` (mencegah *clickjacking*)
+   - `Referrer-Policy: strict-origin-when-cross-origin`
+   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+   - `Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none';`
+
+2. **Autentikasi, RBAC & Isolasi Data ([`EnsureUserIsAdmin.php`](app/Http/Middleware/EnsureUserIsAdmin.php))**
+   - Proteksi portal admin menggunakan middleware `auth` + `admin`.
+   - Persetujuan akun pendaftar baru (`status`: `active` / `pending`) oleh Admin.
+   - Kontrol fitur role `user` secara real-time melalui tabel `role_permissions` (`can_create_project`, `can_replay`, `can_stress_test`, `can_delete_events`, `can_use_live_shooter`).
+   - Isolasi kepemilikan project per pengguna (`projects.user_id`) serta proteksi **CSRF** bawaan Laravel pada seluruh form & API dashboard.
+
+3. **Rate Limiting ([`routes/web.php`](routes/web.php))**
+   - Endpoint autentikasi (`/login`, `/register`, `/admin/login`): `throttle:10,1` (maks. 10 percobaan/menit untuk mitigasi *brute-force*).
+   - Dashboard API umum: `throttle:120,1`.
+   - Replay event: `throttle:30,1`.
+   - Bulk Replay Failed (`5xx`), Stress Replay, & AI Error Analysis: `throttle:15,1`.
+
+4. **Enkripsi API Key & Sensitive Header Masking**
+   - API Key AI milik pengguna dienkripsi otomatis di database menggunakan Laravel encrypted cast (`'keys_json' => 'encrypted:array'` pada [`UserAiSetting.php`](app/Models/UserAiSetting.php)).
+   - Header sensitif (`Authorization`, `X-Api-Key`, `Cookie`, `X-Signature`, dll.) disamarkan secara default di UI (*Masked*) dengan opsi `Reveal Secrets`.
+
+5. **Keamanan Engine & Mitigasi SSRF ([`engine/main.py`](engine/main.py))**
+   - Komunikasi internal Laravel ↔ Python FastAPI Engine wajib menyertakan `X-Internal-Secret` yang diverifikasi menggunakan *constant-time comparison* (`hmac.compare_digest`) untuk mencegah *timing attack*.
+   - Validasi ketat `slug` dengan regex `^[a-zA-Z0-9_-]{1,100}$`.
+   - Validasi `target_url`: hanya mengizinkan skema `http://` atau `https://` serta memblokir host metadata/berbahaya (`0.0.0.0`, `169.254.*`, `metadata.google.internal`) untuk mencegah **SSRF**.
+   - Pembatasan **CORS** pada FastAPI Engine hanya untuk origin lokal Laravel (`http://127.0.0.1:8000` dan `http://localhost:8000`).
 
 ---
 

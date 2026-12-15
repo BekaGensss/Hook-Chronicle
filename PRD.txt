@@ -1,0 +1,400 @@
+================================================================================
+PRODUCT REQUIREMENTS DOCUMENT (PRD)
+Proyek: HookChronicle — Local-First Webhook & API "Time-Machine" Debugger
+Stack : Laravel 13 (PHP 8.3) + Python 3.13 (FastAPI)
+Target: Portofolio Teknik Informatika Era Modern (Polyglot & Systems-Oriented)
+================================================================================
+
+1. RINGKASAN EKSEKUTIF & LATAR BELAKANG
+--------------------------------------------------------------------------------
+Di era arsitektur modern yang serba event-driven, hampir semua aplikasi
+terhubung lewat webhook dan API—mulai dari payment gateway (Midtrans, Xendit,
+Stripe), bot & messaging (WhatsApp API, Telegram), GitHub, sampai callback dari
+AI Agent.
+
+Masalah klasiknya: saat developer lagi ngoding di lokal (localhost), proses
+debugging webhook itu sering bikin frustrasi:
+  - Sekali webhook masuk dan kode kita masih error (500), event-nya hilang
+    atau harus memicu transaksi/aksi ulang dari awal.
+  - Kalau mau tes ulang dengan payload yang sedikit diubah, harus bikin
+    request manual lewat Postman/cURL dari nol.
+  - Setelah kode diperbaiki, susah melihat perbedaan respons "sebelum vs
+    sesudah" secara berdampingan.
+  - Kadang pihak ketiga diam-diam mengubah struktur JSON (schema drift),
+    dan aplikasi kita error tanpa kita sadar bagian mana yang berubah.
+
+HookChronicle hadir sebagai solusi: sebuah DevTool lokal (local-first) untuk
+menangkap setiap request/webhook yang masuk, menyimpannya sebagai "mesin waktu",
+memutar ulang (replay) ke server lokal dengan payload yang bisa diedit, lalu
+membandingkan respons dan menganalisis perubahan struktur datanya secara
+otomatis.
+
+Kenapa proyek ini sangat kuat untuk portofolio anak Informatika?
+Bukan sekadar web CRUD biasa. Proyek ini menggabungkan fundamental Computer
+Science (HTTP proxying, async I/O, real-time streaming, structural JSON diffing,
+dan pengujian idempotency) dengan arsitektur polyglot modern (Laravel 13 +
+Python 3.13) yang memang dipakai di industri.
+
+
+2. TUJUAN & NILAI JUAL PROYEK
+--------------------------------------------------------------------------------
+Tujuan Produk:
+  1. Mempercepat siklus debugging webhook dan integrasi API di lingkungan lokal.
+  2. Menyediakan fitur "Time-Machine Replay" agar developer bisa mengulang
+     event kapan saja tanpa bergantung pada trigger dari layanan eksternal.
+  3. Memberi visibilitas penuh terhadap latensi, error HTTP, dan perubahan
+     skema JSON.
+
+Nilai Jual Portofolio (Yang Bisa Dicamerkan ke Recruiter / Tech Lead):
+  - Arsitektur Polyglot (Service-Oriented): Laravel menangani UI, manajemen
+    proyek, autentikasi/konfigurasi, dan penyimpanan utama; Python menangani
+    proxy berkecepatan tinggi, async replay, dan analisis data/JSON.
+  - Real-time Developer Experience: Request yang masuk langsung muncul di
+    dashboard tanpa refresh halaman.
+  - Pengujian Idempotency: Developer bisa menembak ulang 1 event berkali-kali
+    secara paralel untuk membuktikan backend-nya aman dari double-processing.
+  - Clean DevTools UI: Tampilan light-mode yang bersih, tajam, dan nyaman
+    dibaca ala Stripe Docs / Linear Light.
+
+
+3. TARGET PENGGUNA & SKENARIO PENGGUNAAN (USE CASES)
+--------------------------------------------------------------------------------
+Target Pengguna:
+  - Backend & Full-Stack Developer yang sering mengintegrasikan webhook/API.
+  - Mahasiswa Informatika / Engineer yang ingin menguji ketahanan endpoint
+    lokal terhadap retry, timeout, dan perubahan payload.
+
+Contoh Skenario Nyata:
+  - Skenario A (Payment Webhook Gagal):
+    Midtrans mengirim notifikasi pembayaran ke endpoint HookChronicle. HookChronicle
+    meneruskan ke `http://localhost:8000/api/midtrans-callback` dan ternyata
+    error 500 karena bug di controller. Developer memperbaiki kodenya, lalu
+    cukup klik "Replay" di dashboard HookChronicle untuk menembak ulang payload
+    yang sama—tanpa harus checkout ulang.
+  - Skenario B (Uji Edge-Case Payload):
+    Developer ingin tahu apa yang terjadi kalau field `status` bernilai
+    `expired` atau field `amount` bernilai `null`. Cukup klik "Edit & Replay",
+    ubah JSON-nya di editor, lalu lihat responsnya.
+  - Skenario C (Cek Perbaikan Bug via Diff):
+    Developer membandingkan respons Run #1 (sebelum fix, status 500) dengan
+    Run #2 (sesudah fix, status 200) secara side-by-side.
+  - Skenario D (Deteksi Schema Drift):
+    Webhook baru tiba-tiba mengirim `total_price` sebagai string `"150000"`
+    padahal biasanya integer `150000`. Python Analyzer langsung memberi tanda
+    peringatan tipe data berubah.
+
+
+4. ARSITEKTUR SISTEM (LARAVEL 13 + PYTHON 3.13)
+--------------------------------------------------------------------------------
+Sistem dibagi menjadi dua service yang berjalan beriringan di lokal (bisa
+dijalankan lewat Laragon + Uvicorn, atau satu script launcher):
+
+  [Pengirim Webhook / cURL / Client]
+                 |
+                 v
+  +---------------------------------------------------------+
+  |  PYTHON ENGINE (FastAPI + httpx + asyncio) - Port 8001  |
+  |  - Endpoint penangkap: /ingest/{endpoint_slug}          |
+  |  - Proxy Forwarder ke Target URL (mis. localhost:8000)  |
+  |  - Async Replay & Batch Stress Runner                   |
+  |  - Deep JSON Diff & Schema-Drift Analyzer               |
+  +---------------------------------------------------------+
+                 | (Internal REST API / Shared SQLite)
+                 v
+  +---------------------------------------------------------+
+  |  LARAVEL 13 DASHBOARD (PHP 8.3) - Port 8000 / hook-chronicle.test|
+  |  - Web UI DevTools (Dark Mode, Split-Pane)              |
+  |  - Manajemen Project & Endpoint                         |
+  |  - Histori Event, Filter, Pencarian & Export cURL/Test  |
+  |  - Real-time Polling / SSE / WebSocket Bridge ke UI     |
+  +---------------------------------------------------------+
+
+Pembagian Tanggung Jawab (Kenapa Harus Dua Bahasa?):
+  - Laravel 13 (PHP 8.3):
+    Unggul di ekosistem web, routing yang rapi, migrasi database, validasi,
+    templating UI (Blade + Tailwind + Alpine.js/Livewire), serta manajemen
+    project dan histori.
+  - Python 3.13 (FastAPI):
+    Unggul di operasi I/O asinkron (`httpx` + `asyncio`) untuk forward & batch
+    replay tanpa memblokir thread, plus sangat kuat dan bersih untuk manipulasi
+    struktur data rekursif (deep JSON diff, inferensi skema, dan diagnostik).
+
+
+5. SPESIFIKASI FITUR LENGKAP
+--------------------------------------------------------------------------------
+
+--- A. FITUR INTI (MVP — WAJIB ADA) ---
+
+[F1] Manajemen Project & Endpoint Unik
+  - User bisa membuat Project baru (misal: "Project Toko Online", "Bot WA").
+  - Setiap project otomatis mendapat URL penangkap unik, misalnya:
+    `http://127.0.0.1:8001/ingest/{slug}`
+  - Konfigurasi per project:
+    * Target Forward URL (misal: `http://127.0.0.1:8080/webhook`)
+    * Mode Operasi:
+      1. `Capture Only` (tangkap dan simpan saja, balas 200 OK ke pengirim)
+      2. `Proxy & Forward` (tangkap, teruskan ke Target URL, simpan respons
+         aslinya, dan kembalikan respons tersebut ke pengirim)
+    * Toggle Active / Paused.
+
+[F2] Live Request Inspector (Real-Time)
+  - Menampilkan daftar semua request yang masuk secara real-time (update
+    otomatis tanpa perlu F5/reload).
+  - Detail lengkap per request:
+    * HTTP Method (GET, POST, PUT, PATCH, DELETE, dll) dengan badge warna.
+    * Path, Query Parameters, Source IP, dan Timestamp presisi.
+    * Request Headers (rapi dalam format tabel & raw).
+    * Request Body: tampilan Raw Text dan Pretty-Printed JSON (dengan syntax
+      highlighting dan tombol "Copy JSON").
+    * Hasil eksekusi awal (jika mode Proxy & Forward aktif): Status Code,
+      Response Headers, Response Body, dan Latency (dalam milidetik / ms).
+
+[F3] Time-Machine Replay Engine
+  - Quick Replay: 1 klik untuk mengirim ulang request yang dipilih ke Target URL
+    saat ini.
+  - Edit & Replay: User bisa mengedit Method, Target URL sementara, Headers,
+    dan JSON Body sebelum menekan tombol kirim ulang.
+  - Histori Replay: Setiap kali event di-replay, hasilnya tercatat sebagai
+    "Run" baru di bawah event tersebut (Run #1 Original, Run #2 Replay, dst)
+    lengkap dengan status code dan latensinya.
+
+[F4] Side-by-Side Response & Payload Diff Viewer
+  - User bisa memilih dua eksekusi (misal: Run #1 vs Run #2, atau Event A vs
+    Event B) untuk dibandingkan.
+  - Menampilkan perbedaan secara visual:
+    * Perbandingan Status Code & Latency (misal: `500 (420ms)` -> `200 (85ms)`).
+    * Deep JSON Diff pada Response Body maupun Request Body:
+      - Hijau: Field baru ditambahkan (`ADDED`)
+      - Merah: Field dihapus (`REMOVED`)
+      - Kuning: Nilai berubah (`MODIFIED`)
+      - Ungu: Tipe data berubah (`TYPE_CHANGED`)
+
+[F5] Batch / Idempotency Stress Replay
+  - User bisa memilih 1 event lalu menjalankan "Stress Replay" (misal: kirim
+    5x atau 10x secara bersamaan/paralel menggunakan `asyncio.gather` di Python).
+  - Menampilkan ringkasan hasil: berapa yang 200, berapa yang error/timeout,
+    latensi rata-rata, min/max latency, dan apakah ada perbedaan respons antar
+    eksekusi (indikasi bug race condition / tidak idempotent).
+
+[F6] Schema-Drift & Failure Diagnostics (Python Analyzer)
+  - Otomatis mempelajari struktur JSON dari event-event sebelumnya di project
+    yang sama sebagai "Baseline Schema".
+  - Jika ada event baru yang strukturnya menyimpang (field wajib hilang, atau
+    tipe data berubah misalnya integer jadi string), tampilkan badge peringatan
+    `Schema Drift Detected` beserta daftar field yang berubah.
+  - Diagnostics sederhana saat gagal: jika target mengembalikan 4xx/5xx atau
+    Connection Refused/Timeout, tampilkan ringkasan penyebab umum & saran cek
+    (misal: "Target server di port 8080 tidak merespons, pastikan service lokal
+    sedang berjalan").
+
+[F7] Developer Utilities & Export
+  - 1-Klik Copy as `cURL`: menghasilkan perintah cURL lengkap (method,
+    headers, body) yang siap di-paste ke terminal.
+  - Export Test Case: generate snippet kode test sederhana (misal untuk PHPUnit
+    Laravel atau Python `pytest`/`httpx`).
+  - Filter & Search: cari request berdasarkan kata kunci di body/path, filter
+    berdasarkan HTTP Method, Status Code (2xx, 4xx, 5xx), atau status Schema
+    Drift.
+
+--- B. FITUR LANJUTAN (OPSIONAL / NILAI TAMBAH) ---
+
+[F8] Sensitive Header Masking
+  - Header sensitif seperti `Authorization`, `X-Api-Key`, `Cookie`, atau
+    `X-Signature` otomatis disamarkan di UI (misal `Bearer ****abcd`) dengan
+    tombol "Reveal" jika ingin melihat isi aslinya.
+
+[F9] Simulator Pengirim Webhook Bawaan (Built-in Tester)
+  - Di dalam UI ada tombol "Send Test Event" dengan template siap pakai
+    (contoh payload Payment Gateway, GitHub Push Event, WhatsApp Message)
+    supaya siapa pun yang mencoba portofolio ini bisa langsung mengetes tanpa
+    perlu buka Postman.
+
+[F10] AI Payload / Error Explainer (Opsional via API Key)
+  - Jika user memasukkan API key LLM (opsional, tidak wajib agar app tetap
+    jalan 100% offline/lokal), tersedia tombol "Analyze with AI" untuk
+    merangkum error stack trace dari response HTML/JSON yang panjang.
+
+[F11] Landing Page Scrollytelling 3D Camera Zoom (Desktop & Mobile)
+  - Halaman depan (`/`) dirancang sebagai showcase interaktif sebelum masuk
+    ke dashboard (`/app`):
+    * Menggunakan Three.js (WebGL) + GSAP ScrollTrigger + Lenis Smooth Scroll.
+    * Tanpa efek parallax biasa—melainkan pergerakan kamera 3D real-time
+      (camera zoom-in, orbit, & transisi fokus) saat user melakukan scroll,
+      sehingga terasa seperti menonton video interaktif yang bisa maju-mundur.
+    * Menampilkan visualisasi 3D alur webhook (`Incoming Packet` -> `Python
+      Engine` -> `Time-Machine Replay` -> `Diff Viewer`) di atas tema Light
+      Mode yang bersih, lalu tombol CTA langsung masuk ke Dashboard.
+
+
+6. DESAIN DATABASE (SQLITE / MYSQL)
+--------------------------------------------------------------------------------
+Agar zero-config dan gampang dijalankan siapa saja yang clone repo ini, default
+menggunakan SQLite (tetap kompatibel dengan MySQL di Laragon lewat `.env`).
+
+Tabel 1: `projects`
+  - `id` (PK, bigIncrements)
+  - `name` (string) — Nama proyek
+  - `slug` (string, unique) — Identifier unik untuk URL `/ingest/{slug}`
+  - `target_url` (string, nullable) — URL lokal tujuan forward/replay
+  - `mode` (enum: `capture_only`, `proxy_forward`)
+  - `is_active` (boolean, default true)
+  - `baseline_schema_json` (longText/json, nullable) — Skema JSON acuan
+  - `created_at`, `updated_at`
+
+Tabel 2: `webhook_events`
+  - `id` (PK, bigIncrements)
+  - `project_id` (FK -> projects.id, cascade delete)
+  - `request_uuid` (uuid, unique)
+  - `method` (string: GET, POST, dll)
+  - `path` (string)
+  - `query_params_json` (json, nullable)
+  - `headers_json` (json)
+  - `body_raw` (longText, nullable)
+  - `body_json` (json, nullable)
+  - `content_type` (string, nullable)
+  - `source_ip` (string, nullable)
+  - `has_schema_drift` (boolean, default false)
+  - `schema_drift_details_json` (json, nullable)
+  - `received_at` (timestamp dengan presisi milidetik)
+
+Tabel 3: `replay_runs`
+  - `id` (PK, bigIncrements)
+  - `webhook_event_id` (FK -> webhook_events.id, cascade delete)
+  - `is_original` (boolean, default false) — True jika hasil forward pertama
+  - `target_url` (string)
+  - `request_method` (string)
+  - `request_headers_json` (json)
+  - `request_body_raw` (longText, nullable)
+  - `response_status` (integer, nullable)
+  - `response_headers_json` (json, nullable)
+  - `response_body_raw` (longText, nullable)
+  - `latency_ms` (float, nullable)
+  - `error_message` (text, nullable)
+  - `diagnostic_hint` (text, nullable)
+  - `executed_at` (timestamp dengan presisi milidetik)
+
+
+7. KONTRAK KOMUNIKASI INTERNAL (LARAVEL <-> PYTHON ENGINE)
+--------------------------------------------------------------------------------
+Agar arsitektur tetap bersih dan terstruktur, komunikasi antara Laravel dan
+Python Engine menggunakan REST API JSON internal:
+
+Endpoint di Python FastAPI Engine (`http://127.0.0.1:8001`):
+  1. `ANY /ingest/{slug}`
+     - Menerima request dari luar/pengirim webhook.
+     - Mengambil konfigurasi project dari database / internal cache.
+     - Menjalankan pengecekan Schema-Drift terhadap `baseline_schema_json`.
+     - Jika mode `proxy_forward`, meneruskan request via `httpx.AsyncClient` ke
+       `target_url` dan mengukur latensi.
+     - Menyimpan `webhook_event` dan `replay_run` (original), lalu
+       mengembalikan respons ke pengirim.
+
+  2. `POST /internal/replay`
+     - Dipanggil oleh Laravel saat user klik "Replay" atau "Edit & Replay".
+     - Input: `{ event_id, target_url, method, headers, body_raw }`.
+     - Output: `{ run_id, status_code, headers, body_raw, latency_ms,
+       error_message, diagnostic_hint }`.
+
+  3. `POST /internal/stress-replay`
+     - Dipanggil oleh Laravel untuk uji idempotency.
+     - Input: `{ event_id, target_url, count (misal 5-20), concurrency }`.
+     - Menjalankan request secara paralel pakai `asyncio.gather`.
+     - Output: array hasil setiap run + statistik ringkas (avg/min/max latency,
+       konsistensi status code & body).
+
+  4. `POST /internal/diff`
+     - Input: `{ left_json, right_json }` (atau ID dua replay runs).
+     - Output: daftar perubahan terstruktur (`added`, `removed`, `modified`,
+       `type_changed`) dengan path JSON-nya (contoh: `data.customer.amount`).
+
+  5. `GET /health`
+     - Mengecek status Python Engine dari dashboard Laravel (menampilkan
+       indikator "Engine Online / Offline" di pojok dashboard).
+
+
+8. KEBUTUHAN NON-FUNGSIONAL & KEAMANAN
+--------------------------------------------------------------------------------
+  - Performa Ingestion: Overhead pemrosesan di Python Engine harus sangat ringan
+    (< 50ms di luar waktu tunggu target server).
+  - Batas Payload: Batasi ukuran body maksimal (misal 2 MB) agar memori dan
+    database lokal tetap aman dari payload raksasa.
+  - Keamanan & Proteksi Dasar:
+    * Karena ada fitur replay ke URL target, batasi/validasi skema URL hanya
+      `http://` dan `https://` untuk mencegah penyalahgunaan protokol lain.
+    * Internal endpoint (`/internal/*`) hanya menerima akses dari localhost atau
+      wajib menyertakan `X-Internal-Secret` yang sama di `.env` Laravel & Python.
+  - Zero-Friction Setup:
+    * Menyertakan file `README.md` yang sangat jelas dan script startup
+      (misalnya `start.ps1` atau `start.bat` untuk Windows/Laragon) agar
+      penguji portofolio bisa menjalankan Laravel + Python hanya dengan 1 klik
+      atau 1 perintah.
+
+
+9. ARAH DESAIN UI/UX
+--------------------------------------------------------------------------------
+  - Tema Utama: Light-mode DevTools yang bersih dan cerah (latar utama
+    `#F8FAFC`, panel/kartu putih `#FFFFFF`, border halus `#E2E8F0`, teks
+    gelap kontras `#0F172A`, dengan aksen biru/indigo & emerald).
+  - Tipografi: Font UI bersih (Inter / system-ui) untuk navigasi, dan font
+    Monospace (JetBrains Mono / Consolas) untuk seluruh payload JSON, header,
+    cURL, dan angka latensi.
+  - Layout 3-Kolom (Split Pane) ala Modern Inspector (untuk halaman Dashboard):
+    * Kolom Kiri (Sidebar): Daftar Project + status Engine (Online/Offline).
+    * Kolom Tengah: Stream daftar Webhook Event masuk (real-time, badge method,
+      status code, waktu relatif "3s ago", badge "Drift" jika ada).
+    * Kolom Kanan: Detail Inspector dengan tab:
+      `[ Request ]` `[ Response & Runs ]` `[ Diff Viewer ]` `[ Stress Test ]`
+      `[ Schema & Diagnostics ]`
+  - Landing Page Showcase (`/`):
+    * Scene 3D WebGL (Three.js) di atas latar Light-Mode yang bersih.
+    * Scroll-driven 3D Camera Zoom (GSAP ScrollTrigger + Lenis) tanpa parallax
+      2D biasa: scroll menggerakkan kamera 3D masuk ke dalam scene secara halus
+      seperti video, responsif untuk layar desktop maupun mobile.
+
+
+10. ROADMAP PENGERJAAN BERTAHAP (MILESTONES)
+--------------------------------------------------------------------------------
+Milestone 1 — Fondasi & Setup Polyglot
+  - Inisialisasi Laravel 13 di folder `web/` (atau root) dengan SQLite.
+  - Inisialisasi Python 3.13 (venv, FastAPI, uvicorn, httpx) di folder `engine/`.
+  - Buat migrasi database (`projects`, `webhook_events`, `replay_runs`).
+  - Pastikan kedua service bisa saling berkomunikasi (`/health` check berhasil).
+
+Milestone 2 — Core Ingestion & Live Inspector
+  - Implementasi `/ingest/{slug}` di Python Engine (capture + proxy forward).
+  - Implementasi UI Dashboard Light-Mode di Laravel + live polling/auto-refresh.
+  - Implementasi Built-in Test Event Sender supaya gampang diuji langsung.
+
+Milestone 3 — Time-Machine Replay, Edit & Diff
+  - Implementasi `POST /internal/replay` dan UI modal/panel "Edit & Replay".
+  - Implementasi Deep JSON Diff di Python & tampilan side-by-side di Laravel.
+  - Implementasi Copy as `cURL`.
+
+Milestone 4 — Stress Replay, Schema Drift, Landing Page 3D & Polish Portofolio
+  - Implementasi Async Batch/Stress Replay untuk uji idempotency.
+  - Implementasi Baseline Schema Inference & Schema-Drift Alert.
+  - Tambahkan diagnostic hints untuk error 4xx/5xx/timeout.
+  - Implementasi Landing Page `/` dengan Light-Mode 3D Scroll-Zoom (Three.js +
+    GSAP ScrollTrigger + Lenis, tanpa parallax biasa).
+  - Buat `README.md` profesional (lengkap dengan diagram arsitektur, screenshot,
+    dan cara menjalankan) + script `start.ps1` untuk Laragon/Windows.
+
+
+11. CARA MEMPRESENTASIKAN DI PORTOFOLIO / CV / GITHUB
+--------------------------------------------------------------------------------
+Saat proyek ini selesai, jangan hanya taruh link repo. Tonjolkan poin-poin ini:
+  - Judul di CV: "HookChronicle — Local-First Webhook Debugger & Time-Machine
+    Replay Engine (Laravel 13 + Python FastAPI)"
+  - Poin Teknis yang Ditonjolkan:
+    1. Merancang arsitektur polyglot (PHP/Laravel + Python/FastAPI) dengan
+       komunikasi REST internal yang terisolasi.
+    2. Membangun async proxy & concurrent stress-replay engine menggunakan
+       Python `asyncio` & `httpx` untuk menguji idempotency API.
+    3. Mengimplementasikan algoritma rekursif Deep JSON Diff dan deteksi
+       otomatis Schema Drift pada payload webhook.
+    4. Menyediakan real-time DevTools dashboard dengan export cURL & side-by-side
+       response comparison.
+
+================================================================================
+AKHIR DOKUMEN PRD
+================================================================================

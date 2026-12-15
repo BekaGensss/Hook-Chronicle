@@ -1,8 +1,10 @@
 ================================================================================
 PRODUCT REQUIREMENTS DOCUMENT (PRD)
-Proyek: HookChronicle — Local-First Webhook & API "Time-Machine" Debugger
-Stack : Laravel 13 (PHP 8.3) + Python 3.13 (FastAPI)
-Target: Portofolio Teknik Informatika Era Modern (Polyglot & Systems-Oriented)
+Proyek   : HookChronicle — Local-First Webhook & API "Time-Machine" Debugger
+Developer: BARA KUSUMA
+Stack    : Laravel 13 (PHP 8.3) + Python 3.13 (FastAPI) + MySQL
+Timezone : Asia/Jakarta (WIB — Real-Time)
+Target   : Portofolio Teknik Informatika Era Modern (Polyglot & Systems-Oriented)
 ================================================================================
 
 1. RINGKASAN EKSEKUTIF & LATAR BELAKANG
@@ -209,30 +211,52 @@ Pembagian Tanggung Jawab (Kenapa Harus Dua Bahasa?):
     supaya siapa pun yang mencoba portofolio ini bisa langsung mengetes tanpa
     perlu buka Postman.
 
-[F10] AI Payload / Error Explainer (Opsional via API Key)
-  - Jika user memasukkan API key LLM (opsional, tidak wajib agar app tetap
-    jalan 100% offline/lokal), tersedia tombol "Analyze with AI" untuk
-    merangkum error stack trace dari response HTML/JSON yang panjang.
+[F10] AI Error Diagnostics & API Key Manager
+  - User dapat menyimpan API key & konfigurasi provider AI per akun di tabel
+    `user_ai_settings` (mendukung provider lokal maupun custom base URL/model).
+  - Tersedia tombol "Analyze with AI" untuk menganalisis error 4xx/5xx dan
+    merangkum penyebab kegagalan dari response payload yang panjang.
 
-[F11] Landing Page Scrollytelling 3D Camera Zoom (Desktop & Mobile)
-  - Halaman depan (`/`) dirancang sebagai showcase interaktif sebelum masuk
-    ke dashboard (`/app`):
-    * Menggunakan Three.js (WebGL) + GSAP ScrollTrigger + Lenis Smooth Scroll.
-    * Tanpa efek parallax biasa—melainkan pergerakan kamera 3D real-time
-      (camera zoom-in, orbit, & transisi fokus) saat user melakukan scroll,
-      sehingga terasa seperti menonton video interaktif yang bisa maju-mundur.
-    * Menampilkan visualisasi 3D alur webhook (`Incoming Packet` -> `Python
-      Engine` -> `Time-Machine Replay` -> `Diff Viewer`) di atas tema Light
-      Mode yang bersih, lalu tombol CTA langsung masuk ke Dashboard.
+[F11] Landing Page Minimalist, Theme Toggle & Real-Time WIB Clock
+  - Halaman depan (`/`) menampilkan showcase interaktif (Payload / Response Diff
+    / Export cURL), CTA Register & Login, tombol Light/Dark Mode toggle, serta
+    jam hari/tanggal/waktu real-time zona `Asia/Jakarta` (WIB) di samping
+    tombol Register.
+
+[F12] Sistem Autentikasi Multi-Role & Admin Control Center
+  - Portal User (`/login`, `/register`, `/dashboard`) dengan dukungan status
+    akun (`active` / `pending`) dan approval oleh Admin.
+  - Portal Admin (`/admin/login`, `/admin/dashboard`) untuk mengelola user
+    (tambah, approve/reject pendaftar baru, ubah role, hapus user) serta
+    mengatur hak akses role `user` secara real-time melalui saklar ON/OFF
+    (`can_create_project`, `can_replay`, `can_stress_test`,
+    `can_delete_events`, `can_use_live_shooter`).
+
+[F13] Bulk Replay Failed (5xx) & Mock Webhook Receiver
+  - Tombol `Replay Failed (5xx)` untuk memutar ulang seluruh event gagal pada
+    project secara berurutan.
+  - Endpoint bawaan `/api/mock-webhook-receiver` untuk simulasi uji coba lokal
+    secara langsung tanpa server eksternal tambahan.
 
 
-6. DESAIN DATABASE (SQLITE / MYSQL)
+6. DESAIN DATABASE (MYSQL / LARAGON)
 --------------------------------------------------------------------------------
-Agar zero-config dan gampang dijalankan siapa saja yang clone repo ini, default
-menggunakan SQLite (tetap kompatibel dengan MySQL di Laragon lewat `.env`).
+Menggunakan MySQL (`hookchronicle_db` di Laragon) melalui konfigurasi `.env`
+dengan zona waktu default aplikasi `APP_TIMEZONE=Asia/Jakarta`.
 
-Tabel 1: `projects`
+Tabel 1: `users`
   - `id` (PK, bigIncrements)
+  - `name` (string)
+  - `email` (string, unique)
+  - `role` (string: `user` | `admin`, default `user`)
+  - `status` (string: `active` | `pending`, default `active`)
+  - `email_verified_at` (timestamp, nullable)
+  - `password` (string)
+  - `remember_token`, `created_at`, `updated_at`
+
+Tabel 2: `projects`
+  - `id` (PK, bigIncrements)
+  - `user_id` (FK -> users.id, cascade delete)
   - `name` (string) — Nama proyek
   - `slug` (string, unique) — Identifier unik untuk URL `/ingest/{slug}`
   - `target_url` (string, nullable) — URL lokal tujuan forward/replay
@@ -241,7 +265,7 @@ Tabel 1: `projects`
   - `baseline_schema_json` (longText/json, nullable) — Skema JSON acuan
   - `created_at`, `updated_at`
 
-Tabel 2: `webhook_events`
+Tabel 3: `webhook_events`
   - `id` (PK, bigIncrements)
   - `project_id` (FK -> projects.id, cascade delete)
   - `request_uuid` (uuid, unique)
@@ -257,7 +281,7 @@ Tabel 2: `webhook_events`
   - `schema_drift_details_json` (json, nullable)
   - `received_at` (timestamp dengan presisi milidetik)
 
-Tabel 3: `replay_runs`
+Tabel 4: `replay_runs`
   - `id` (PK, bigIncrements)
   - `webhook_event_id` (FK -> webhook_events.id, cascade delete)
   - `is_original` (boolean, default false) — True jika hasil forward pertama
@@ -272,6 +296,25 @@ Tabel 3: `replay_runs`
   - `error_message` (text, nullable)
   - `diagnostic_hint` (text, nullable)
   - `executed_at` (timestamp dengan presisi milidetik)
+
+Tabel 5: `role_permissions`
+  - `id` (PK, bigIncrements)
+  - `role` (string, unique)
+  - `can_create_project` (boolean, default true)
+  - `can_replay` (boolean, default true)
+  - `can_stress_test` (boolean, default true)
+  - `can_delete_events` (boolean, default true)
+  - `can_use_live_shooter` (boolean, default true)
+  - `created_at`, `updated_at`
+
+Tabel 6: `user_ai_settings`
+  - `id` (PK, bigIncrements)
+  - `user_id` (FK -> users.id, unique, cascade delete)
+  - `active_provider` (string, default `local`)
+  - `keys_json` (text, nullable)
+  - `custom_base_url` (string, nullable)
+  - `custom_model` (string, nullable)
+  - `created_at`, `updated_at`
 
 
 7. KONTRAK KOMUNIKASI INTERNAL (LARAVEL <-> PYTHON ENGINE)

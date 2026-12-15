@@ -1,4 +1,27 @@
-# HookChronicle — Local-First Webhook & API Time-Machine Debugger
+<div align="center">
+  <img src="public/favicon.png" alt="HookChronicle Logo" width="90" height="90" />
+  <h1>HookChronicle</h1>
+  <p><strong>Local-First Webhook &amp; API Time-Machine Debugger</strong></p>
+
+  <p>
+    <img src="https://img.shields.io/badge/DEVELOPER-BARA%20KUSUMA-09090B?style=for-the-badge&logo=github&logoColor=F59E0B&labelColor=18181B&color=D97706" alt="Developer: BARA KUSUMA" />
+    <img src="https://img.shields.io/badge/Laravel-13-FF2D20?style=for-the-badge&logo=laravel&logoColor=white" alt="Laravel 13" />
+    <img src="https://img.shields.io/badge/Python-3.13%20FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="Python 3.13 FastAPI" />
+    <img src="https://img.shields.io/badge/Timezone-Asia%2FJakarta%20(WIB)-10B981?style=for-the-badge" alt="Asia/Jakarta WIB" />
+  </p>
+
+  <table>
+    <tr>
+      <td align="center">
+        <sub><strong>EXCLUSIVE AUTHORSHIP</strong></sub><br />
+        <h3>✦ DEVELOPER : BARA KUSUMA ✦</h3>
+        <sub>Polyglot Systems Engineering · Laravel 13 &amp; Python 3.13 FastAPI</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
 
 **HookChronicle** adalah *Developer Tool* berbasis arsitektur **Polyglot (Laravel 13 + Python 3.13 FastAPI)** yang dirancang untuk menangkap, memeriksa, memutar ulang (*time-machine replay*), membandingkan (*deep JSON diff*), menganalisis error dengan AI, dan menguji ketahanan (*idempotency stress test*) webhook maupun API di lingkungan lokal.
 

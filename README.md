@@ -13,9 +13,7 @@
   <table>
     <tr>
       <td align="center">
-        <sub><strong>EXCLUSIVE AUTHORSHIP</strong></sub><br />
         <h3>✦ DEVELOPER : BARA KUSUMA ✦</h3>
-        <sub>Polyglot Systems Engineering · Laravel 13 &amp; Python 3.13 FastAPI</sub>
       </td>
     </tr>
   </table>
